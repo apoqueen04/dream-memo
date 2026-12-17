@@ -1657,42 +1657,52 @@ editor.addEventListener('click', e => {
   el ? openPanel(el) : closePanel();
 });
 async function addImage(e) {
-  const files = [...(e.target.files || [])];
-  e.target.value = '';
+  // 사진 선택 결과가 비어 있거나 읽기에 실패해도 조용히 끝나지 않고 알려준다
+  let files = [];
+  try { files = [...(e.target.files || [])]; } catch (err) { files = []; }
+  try { e.target.value = ''; } catch (err) {}
   if (!files.length) return;
-  if (isDrawMode) setDrawMode(false);
-  switchTab('write');
+  let failed = 0;
   let lastWrap = null;
-  for (const file of files) {
-    await new Promise(resolve => {
-      const reader = new FileReader();
-      reader.onerror = resolve;
-      reader.onload = ev => {
-        const src = new Image();
-        src.onerror = resolve;
-        src.onload = () => {
-          const k = Math.min(1, 800 / Math.max(src.width, src.height));
-          const c = document.createElement('canvas');
-          c.width = Math.max(1, Math.round(src.width * k));
-          c.height = Math.max(1, Math.round(src.height * k));
-          c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
-          const wrap = document.createElement('span');
-          wrap.className = 'photo-wrap frame-normal';
-          wrap.contentEditable = 'false'; wrap.setAttribute('contenteditable','false');
-          wrap.draggable = false; wrap.style.width = '70%';
-          const img = new Image();
-          img.src = c.toDataURL('image/jpeg', 0.8);
-          img.alt = '첨부한 사진'; img.draggable = false;
-          wrap.appendChild(img);
-          insertNode(wrap);
-          lastWrap = wrap;
-          resolve();
+  try {
+    if (isDrawMode) setDrawMode(false);
+    switchTab('write');
+    for (const file of files) {
+      await new Promise(resolve => {
+        const reader = new FileReader();
+        reader.onerror = () => { failed++; resolve(); };
+        reader.onload = ev => {
+          const src = new Image();
+          src.onerror = () => { failed++; resolve(); };
+          src.onload = () => {
+            try {
+              const k = Math.min(1, 800 / Math.max(src.width, src.height));
+              const c = document.createElement('canvas');
+              c.width = Math.max(1, Math.round(src.width * k));
+              c.height = Math.max(1, Math.round(src.height * k));
+              c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+              const wrap = document.createElement('span');
+              wrap.className = 'photo-wrap frame-normal';
+              wrap.contentEditable = 'false'; wrap.setAttribute('contenteditable','false');
+              wrap.draggable = false; wrap.style.width = '70%';
+              const img = new Image();
+              img.src = c.toDataURL('image/jpeg', 0.8);
+              img.alt = '첨부한 사진'; img.draggable = false;
+              wrap.appendChild(img);
+              insertNode(wrap);
+              lastWrap = wrap;
+            } catch (err) { failed++; }
+            resolve();
+          };
+          src.src = ev.target.result;
         };
-        src.src = ev.target.result;
-      };
-      reader.readAsDataURL(file);
-    });
+        try { reader.readAsDataURL(file); } catch (err) { failed++; resolve(); }
+      });
+    }
+  } catch (err) {
+    failed = Math.max(failed, 1);
   }
+  if (failed) showToast(failed + '장의 사진을 불러오지 못했어요. 다른 사진으로 다시 시도해 주세요.');
   if (lastWrap) openPanel(lastWrap);
 }
 
