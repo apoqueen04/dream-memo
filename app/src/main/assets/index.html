@@ -310,16 +310,6 @@
     clip-path:polygon(0% 22%, 2% 0%, 7% 12%, 13% 2%, 19% 14%, 25% 0%, 31% 11%, 37% 3%, 43% 15%, 50% 2%, 57% 12%, 63% 0%, 70% 13%, 76% 2%, 82% 11%, 88% 0%, 94% 12%, 100% 20%, 98% 78%, 94% 100%, 88% 86%, 82% 100%, 75% 84%, 68% 100%, 61% 86%, 54% 100%, 47% 84%, 40% 100%, 33% 86%, 26% 100%, 19% 84%, 12% 100%, 6% 86%, 0% 100%);
     pointer-events:none;
   }
-  /* 사진에도 마스킹 테이프 — 사진처럼 테이프로 붙인 느낌 */
-  .photo-wrap::before {
-    content:''; position:absolute; top:-11px; left:50%; width:72px; height:22px; z-index:3;
-    transform:translateX(-50%) rotate(-4deg);
-    background:repeating-linear-gradient(45deg, rgba(255,255,255,.32) 0 5px, transparent 5px 10px), #ffd9e8;
-    opacity:.95; box-shadow:0 1px 3px rgba(90,60,90,.18);
-    clip-path:polygon(0% 22%, 8% 0%, 18% 12%, 28% 0%, 40% 13%, 52% 2%, 64% 12%, 76% 0%, 88% 11%, 100% 20%, 97% 80%, 90% 100%, 78% 86%, 64% 100%, 50% 85%, 36% 100%, 22% 86%, 10% 100%, 0% 78%);
-    pointer-events:none;
-  }
-  .photo-wrap.frame-dream::before { background:repeating-linear-gradient(45deg, rgba(255,255,255,.32) 0 5px, transparent 5px 10px), #cfe6ff; transform:translateX(-50%) rotate(3deg); }
   .memo-sticker-object.is-selected .sticker-tape { outline:1px dashed rgba(255,255,255,.7); outline-offset:1px; }
   .memo-sticker-object img { width:100%; height:100%; object-fit:contain; display:block; }
   .memo-sticker-object.is-selected {
@@ -555,7 +545,7 @@
         <button class="tool-btn" onclick="exportCurrentMemoAsPdf()">📄 PDF로 저장</button>
         <button class="tool-btn" onclick="exportCurrentMemoAsTxt('download')">📝 TXT로 저장</button>
         <button class="tool-btn gallery-save-btn" onclick="exportCurrentMemoAsTxt('share')">📤 TXT 공유해서 갤러리에 저장</button>
-        <span style="font-size:.82rem;opacity:.75;line-height:1.5;">PDF는 인쇄창에서 ‘PDF로 저장’을 누르면 돼요. TXT는 다운로드 또는 공유로 갤러리/파일에 저장돼요. 스티커 위 마스킹 테이프도 PDF에 같이 나와요.</span>
+        <span style="font-size:.82rem;opacity:.75;line-height:1.5;">PDF는 인쇄창에서 ‘PDF로 저장’을 누르면 돼요. TXT는 다운로드 또는 공유로 갤러리/파일에 저장돼요. 스티커도 PDF에 같이 나와요.</span>
       </div>
       <div class="editing-badge" id="editingBadge">✏️ 저장한 메모를 다시 여는 중 — 저장하면 이 메모가 덮어씌워져요. <button type="button" class="fmt-btn" onclick="cancelEdit()">수정은 그만두기</button></div>
     </div>
@@ -820,9 +810,9 @@ function isTapeStickerData(st) {
   return !!(st && ((st.label || '').includes('테이프') || (st.key || '').startsWith('tape:'))); 
 }
 function stickerTapeColorFor(st, idx) {
-  if (isTapeStickerData(st) || st.tape === false) return null;
-  if (st.tapeColor) return st.tapeColor;
-  return TAPE_COLORS[(idx ?? editorStickers.length) % TAPE_COLORS.length];
+  // 자동 마스킹테이프 없음 — 사용자가 직접 테이프 스티커를 붙이거나 토글로 켠 경우에만 표시
+  if (!(st && st.tape === true && st.tapeColor && !isTapeStickerData(st))) return null;
+  return st.tapeColor;
 }
 function createStickerTapeEl(color, rot) {
   const tape = document.createElement('span');
@@ -920,7 +910,7 @@ function syncStickerFromEl(el) {
 function addStickerToLayer(src, label, xPct, yPx, size) {
   const idx = editorStickers.length;
   const isTape = (label || '').includes('테이프');
-  const st = { id: newStickerId(), src: src, label: label || '', xPct: xPct ?? 50, yPx: yPx ?? 120, size: size || (isTape ? 128 : 88), rotation: (idx % 3 - 1) * 3 - 2, tapeColor: isTape ? null : TAPE_COLORS[idx % TAPE_COLORS.length], tape: !isTape, tapeRot: -6 + (idx % 3) * 3 };
+  const st = { id: newStickerId(), src: src, label: label || '', xPct: xPct ?? 50, yPx: yPx ?? 120, size: size || (isTape ? 128 : 88), rotation: (idx % 3 - 1) * 3 - 2, tapeColor: null, tape: false, tapeRot: -6 + (idx % 3) * 3 };
   editorStickers.push(st);
   renderStickerLayer();
   const el = stickerLayer.querySelector('[data-sticker-id="' + st.id + '"]');
@@ -1180,7 +1170,7 @@ function memoToTxt(d) {
   }
   if ((d.stickers || []).length) {
     lines.push('');
-    lines.push('🧷 스티커 ' + d.stickers.length + '개 (마스킹 테이프 붙은 스티커 — PDF로 저장하면 테이프도 같이 나와요)');
+    lines.push('🧷 스티커 ' + d.stickers.length + '개 (PDF로 저장하면 스티커도 같이 나와요)');
     d.stickers.forEach((s, i) => { if (s.label) lines.push('- ' + s.label); });
   }
   lines.push('');
@@ -1217,9 +1207,8 @@ function exportSavedMemoAsTxt(id, mode) {
   exportMemoAsTxt({ date: m.date, html: m.html, cleanHtml: ex.cleanHtml, checks: m.checks || [], stickers: hydrateStickers([...(m.stickers || []), ...ex.stickers]), drawing: m.drawing || '', drawingOverlay: m.drawingOverlay || '', theme: m.theme }, mode || 'download');
 }
 function buildMemoPdfHtml(d) {
-  const TAPE = ['#ffd9e8','#cfe6ff','#d6f5d3','#fff3b0','#e6d9ff','#ffd9b3'];
   const stickersHtml = (d.stickers || []).map((s, si) => {
-    const tapeColor = (isTapeStickerData(s) || s.tape === false) ? null : (s.tapeColor || TAPE[si % TAPE.length]);
+    const tapeColor = (s && s.tape === true && s.tapeColor && !isTapeStickerData(s)) ? s.tapeColor : null;
     const tape = tapeColor ? `<span style="position:absolute;top:-12px;left:50%;width:80%;height:24px;transform:translateX(-50%) rotate(${(s.tapeRot ?? -4)}deg);background:repeating-linear-gradient(45deg, rgba(255,255,255,.32) 0 5px, transparent 5px 10px), ${tapeColor};opacity:.96;box-shadow:0 2px 4px rgba(90,60,90,.22);clip-path:polygon(0% 22%,2% 0%,7% 12%,13% 2%,19% 14%,25% 0%,31% 11%,37% 3%,43% 15%,50% 2%,57% 12%,63% 0%,70% 13%,76% 2%,82% 11%,88% 0%,94% 12%,100% 20%,98% 78%,94% 100%,88% 86%,82% 100%,75% 84%,68% 100%,61% 86%,54% 100%,47% 84%,40% 100%,33% 86%,26% 100%,19% 84%,12% 100%,6% 86%,0% 100%);"></span>` : '';
     return `<span style="position:absolute;left:${s.xPct ?? 50}%;top:${s.yPx ?? 120}px;width:${s.size || 88}px;height:${s.size || 88}px;transform:translate(-50%,-50%) rotate(${(s.rotation ?? -2)}deg);"><img src="${s.src}" style="width:100%;height:100%;object-fit:contain;display:block;">${tape}</span>`;
   }).join('');
@@ -1234,9 +1223,8 @@ function buildMemoPdfHtml(d) {
     .pdf-body img{max-width:100%;border-radius:12px;}
     .pdf-body table{border-collapse:collapse;} .pdf-body td{border:1px solid #e8c8dd;padding:6px;}
     .photo-wrap{position:relative;display:inline-block;margin:10px;}
-    .photo-wrap::before{content:'';position:absolute;top:-11px;left:50%;width:72px;height:22px;transform:translateX(-50%) rotate(-4deg);background:repeating-linear-gradient(45deg, rgba(255,255,255,.32) 0 5px, transparent 5px 10px), #ffd9e8;opacity:.95;clip-path:polygon(0% 22%,8% 0%,18% 12%,28% 0%,40% 13%,52% 2%,64% 12%,76% 0%,88% 11%,100% 20%,97% 80%,90% 100%,78% 86%,64% 100%,50% 85%,36% 100%,22% 86%,10% 100%,0% 78%);}
     .sticker-layer{position:absolute;inset:0;pointer-events:none;}
-  </style></head><body><div class="pdf-page"><h2 style="font-family:cursive;">☁️ Dream Memo ☁️</h2><div class="pdf-date">${esc(d.date || '')}</div><div class="pdf-body"><div>${d.cleanHtml || d.html || ''}</div>${checksHtml}${drawingHtml}${overlayHtml}<div class="sticker-layer">${stickersHtml}</div></div><p style="font-size:.8rem;opacity:.6;margin-top:18px;">Dream Memo에서 저장됨 — 스티커 마스킹 테이프 포함</p></div></body></html>`;
+  </style></head><body><div class="pdf-page"><h2 style="font-family:cursive;">☁️ Dream Memo ☁️</h2><div class="pdf-date">${esc(d.date || '')}</div><div class="pdf-body"><div>${d.cleanHtml || d.html || ''}</div>${checksHtml}${drawingHtml}${overlayHtml}<div class="sticker-layer">${stickersHtml}</div></div><p style="font-size:.8rem;opacity:.6;margin-top:18px;">Dream Memo에서 저장됨</p></div></body></html>`;
 }
 function exportMemoAsPdf(d) {
   if (!d) return;
@@ -1880,7 +1868,7 @@ function renderMemos() {
         const art = document.createElement('span'); art.className = 'sticker-art';
         const img = document.createElement('img'); img.src = s.src; img.alt = s.label || '그림 스티커'; img.draggable = false;
         art.appendChild(img); el.appendChild(art);
-        const tapeColor = (isTapeStickerData(s) || s.tape === false) ? null : (s.tapeColor || ['#ffd9e8','#cfe6ff','#d6f5d3','#fff3b0','#e6d9ff','#ffd9b3'][si % 6]);
+        const tapeColor = (s && s.tape === true && s.tapeColor && !isTapeStickerData(s)) ? s.tapeColor : null;
         if (tapeColor) {
           const tape = document.createElement('span'); tape.className = 'sticker-tape';
           tape.style.setProperty('--tape-color', tapeColor);
